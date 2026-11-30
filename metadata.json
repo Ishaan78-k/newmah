@@ -1,0 +1,6 @@
+{
+  "name": "Rajneeti 3D — Maharashtra: Power & Politics",
+  "description": "3D political strategy, election war-room, alliance negotiation, and state governance simulator set across Maharashtra's 288 Assembly, 48 Lok Sabha, and 227 BMC municipal constituencies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
