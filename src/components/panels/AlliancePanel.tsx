@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Handshake, AlertTriangle, CheckCircle2, XCircle, Shuffle } from 'lucide-react';
 import { evaluateAllianceProposal } from '../../simulation/gameEngine';
-import { GameState } from '../../types/game';
+import { AllianceProposal, GameState } from '../../types/game';
 import { PartySymbol } from '../PartySymbol';
 
 interface AlliancePanelProps {
@@ -11,7 +11,7 @@ interface AlliancePanelProps {
     allianceName: string,
     proposedSeatsForTarget: number,
     proposedMinistriesForTarget: number,
-    cmFormula: 'player_party' | 'largest_partner' | 'rotational',
+    cmFormula: AllianceProposal['cmFormula'],
     commonPromises: string[]
   ) => void;
   onBreakAlliance: (allianceId: string, targetPartyId: string) => void;
@@ -36,13 +36,16 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
 }) => {
   const playerParty = state.parties.find((p) => p.id === state.playerPartyId) || state.parties[0];
   const otherParties = state.parties.filter((p) => p.id !== playerParty.id && p.id !== 'ind');
-  const totalSeats = state.electionMode === 'lok_sabha' ? 48 : state.electionMode === 'municipal' ? state.municipalConfig.totalWards : 288;
+  const dataset = state.elections[state.electionMode];
+  const totalSeats = dataset.totalSeats;
+  const isLocalBody =
+    state.electionMode === 'bmc' || state.electionMode === 'municipal_corp' || state.electionMode === 'municipal_council';
 
   const [targetPartyId, setTargetPartyId] = useState(otherParties[0]?.id || 'shs');
   const [allianceName, setAllianceName] = useState('Maharashtra Maha-Aghadi');
   const [proposedSeats, setProposedSeats] = useState(Math.round(totalSeats * 0.35));
   const [proposedMinistries, setProposedMinistries] = useState(6);
-  const [cmFormula, setCmFormula] = useState<'player_party' | 'largest_partner' | 'rotational'>('largest_partner');
+  const [cmFormula, setCmFormula] = useState<AllianceProposal['cmFormula']>('largest_partner');
   const [commonPromises, setCommonPromises] = useState<string[]>([
     COMMON_PROMISE_POOL[0],
     COMMON_PROMISE_POOL[2],
@@ -60,11 +63,11 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
     (a) => a.isActive && a.memberPartyIds.includes(playerParty.id)
   );
 
-  const seatsList = state.electionMode === 'municipal' ? state.municipalWards : state.constituencies;
+  const seatsList = dataset.constituencies;
   const filteredSeats = useMemo(() => {
-    if (state.electionMode === 'municipal') return seatsList.slice(0, 40);
+    if (isLocalBody) return seatsList.slice(0, 60);
     return seatsList.filter((s) => s.districtId === seatDistrictFilter);
-  }, [seatsList, state.electionMode, seatDistrictFilter]);
+  }, [seatsList, isLocalBody, seatDistrictFilter]);
 
   const handlePropose = () => {
     const res = evaluateAllianceProposal(state, {
@@ -91,23 +94,25 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">Alliance &amp; Seat-Sharing War Room</h2>
+          <h2 className="text-base font-semibold text-slate-100">
+            Alliance &amp; Coalition Pact Studio ({dataset.label})
+          </h2>
           <p className="text-xs text-slate-400">
-            Negotiate coalitions based on regional strength, lock CM formulas, and assign {totalSeats} seats among partners.
+            Negotiate seat-sharing, lock enforced CM formulas, and monitor partner trust across {totalSeats} seats.
           </p>
         </div>
         {activePlayerAlliance && (
           <div className="flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-xs text-emerald-300">
             <Handshake className="w-4 h-4" />
             <span>
-              Active Coalition: <strong>{activePlayerAlliance.name}</strong> ({activePlayerAlliance.memberPartyIds.length} parties)
+              {activePlayerAlliance.name} ({activePlayerAlliance.memberPartyIds.length} parties) ·{' '}
+              {activePlayerAlliance.agreementBroken ? 'Pact Breached!' : 'Agreement Active'}
             </span>
           </div>
         )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Proposal Builder */}
         <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-lg p-4 space-y-3">
           <div className="text-sm font-semibold text-slate-100">Negotiate Pre-Election / Coalition Pact</div>
 
@@ -148,13 +153,13 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-400 mb-1">
-                Seats Offered to Partner ({proposedSeats} / {totalSeats})
+                Seats Offered ({Math.min(proposedSeats, totalSeats)} / {totalSeats})
               </label>
               <input
                 type="range"
                 min={Math.max(2, Math.round(totalSeats * 0.08))}
-                max={Math.round(totalSeats * 0.72)}
-                value={proposedSeats}
+                max={Math.max(3, Math.round(totalSeats * 0.72))}
+                value={Math.min(proposedSeats, Math.round(totalSeats * 0.72))}
                 onChange={(e) => setProposedSeats(Number(e.target.value))}
                 className="w-full accent-amber-500"
               />
@@ -175,11 +180,12 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Chief Minister Candidate Agreement</label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <label className="block text-xs text-slate-400 mb-1">Chief Minister Candidate Formula (Enforced)</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {(
                 [
                   { id: 'player_party', label: `${playerParty.shortName} CM` },
+                  { id: 'target_party', label: `${targetPartyId.toUpperCase()} CM` },
                   { id: 'largest_partner', label: 'Largest Partner' },
                   { id: 'rotational', label: '2.5-Yr Rotational' },
                 ] as const
@@ -187,7 +193,7 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
                 <button
                   key={f.id}
                   onClick={() => setCmFormula(f.id)}
-                  className={`py-1.5 px-2 text-xs rounded border cursor-pointer ${
+                  className={`py-1.5 px-2 text-[11px] rounded border cursor-pointer ${
                     cmFormula === f.id
                       ? 'bg-amber-500/20 border-amber-500 text-amber-200 font-medium'
                       : 'bg-slate-950 border-slate-800 text-slate-300'
@@ -242,7 +248,7 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
                 }}
                 className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs text-amber-300 rounded-lg cursor-pointer"
               >
-                Match Counter-Offer ({negotiationFeedback.counterSeats} seats)
+                Match Counter ({negotiationFeedback.counterSeats} seats)
               </button>
             )}
           </div>
@@ -265,10 +271,9 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
           )}
         </div>
 
-        {/* Right: Active Coalition Partners & Seat-Sharing Assignment */}
         <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-100">Active Alliances &amp; Seat Matrix</span>
+            <span className="text-sm font-semibold text-slate-100">Active Coalition Trust &amp; Seat Matrix</span>
             {activePlayerAlliance && (
               <button
                 onClick={() => onAutoAssignSeats(activePlayerAlliance.id)}
@@ -282,30 +287,41 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
 
           {!activePlayerAlliance ? (
             <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg text-xs text-slate-400">
-              {playerParty.shortName} is currently contesting independently without a pre-poll coalition. Propose a pact on the left to combine booth votes and avoid splitting votes!
+              {playerParty.shortName} is contesting independently in {dataset.label}. Propose a coalition pact to pool booth votes and lock cabinet &amp; CM commitments.
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {activePlayerAlliance.memberPartyIds.map((pid) => {
                   const p = state.parties.find((x) => x.id === pid);
                   if (!p) return null;
                   const countAssigned = seatsList.filter((s) => s.assignedPartyId === pid).length;
+                  const trust = activePlayerAlliance.partyTrust?.[pid] ?? 80;
+                  const sat = activePlayerAlliance.partnerSatisfaction?.[pid] ?? 80;
                   return (
                     <div
                       key={pid}
-                      className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg text-xs"
+                      className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 px-3 py-2 rounded-lg text-xs"
                     >
-                      <PartySymbol symbol={p.symbol} color={p.primaryColor} size={14} />
-                      <span className="font-semibold text-slate-100">{p.shortName}</span>
-                      <span className="font-mono text-amber-400 tabular-nums">
-                        {countAssigned} assigned
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <PartySymbol symbol={p.symbol} color={p.primaryColor} logoDataUrl={p.logoDataUrl} size={14} />
+                          <span className="font-semibold text-slate-100">{p.shortName}</span>
+                          {activePlayerAlliance.promisedCmPartyId === pid && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">
+                              CM Pact
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 mt-0.5 tabular-nums">
+                          {countAssigned} seats · Trust {trust}% · Sat {sat}%
+                        </div>
+                      </div>
                       {pid !== playerParty.id && (
                         <button
                           onClick={() => onBreakAlliance(activePlayerAlliance.id, pid)}
-                          className="text-rose-400 hover:text-rose-300 ml-1 cursor-pointer"
-                          title="Break alliance with party (-credibility)"
+                          className="text-rose-400 hover:text-rose-300 cursor-pointer shrink-0"
+                          title="Break alliance (-credibility)"
                         >
                           <AlertTriangle className="w-3.5 h-3.5" />
                         </button>
@@ -315,16 +331,25 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
                 })}
               </div>
 
-              <div className="text-[11px] text-slate-400">
-                Cohesion: <span className="font-mono text-slate-200">{activePlayerAlliance.cohesion}%</span> · CM Formula:{' '}
-                <span className="text-slate-200">{activePlayerAlliance.cmCandidateName}</span>
+              <div className="text-[11px] text-slate-400 flex flex-wrap gap-3">
+                <span>
+                  Cohesion: <strong className="font-mono text-slate-200">{activePlayerAlliance.cohesion}%</strong>
+                </span>
+                <span>
+                  CM Formula: <strong className="text-amber-300">{activePlayerAlliance.cmCandidateName}</strong>
+                </span>
+                <span>
+                  Promised CM Party:{' '}
+                  <strong className="font-mono text-slate-200">
+                    {activePlayerAlliance.promisedCmPartyId ? activePlayerAlliance.promisedCmPartyId.toUpperCase() : 'Open / Consensus'}
+                  </strong>
+                </span>
               </div>
 
-              {/* Manual Constituency Seat-Sharing Selector */}
               <div className="pt-2 border-t border-slate-800 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-300">Per-Constituency Contestant Party</span>
-                  {state.electionMode !== 'municipal' && (
+                  {!isLocalBody && (
                     <select
                       value={seatDistrictFilter}
                       onChange={(e) => setSeatDistrictFilter(e.target.value)}
@@ -339,7 +364,7 @@ export const AlliancePanel: React.FC<AlliancePanelProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
                   {filteredSeats.map((seat) => (
                     <div
                       key={seat.id}

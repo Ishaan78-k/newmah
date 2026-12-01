@@ -5,6 +5,7 @@ interface PartySymbolProps {
   symbol: SymbolId;
   color: string;
   size?: number;
+  logoDataUrl?: string | null;
   className?: string;
 }
 
@@ -12,8 +13,20 @@ export const PartySymbol: React.FC<PartySymbolProps> = ({
   symbol,
   color,
   size = 20,
+  logoDataUrl,
   className = '',
 }) => {
+  if (logoDataUrl) {
+    return (
+      <img
+        src={logoDataUrl}
+        alt="Party emblem"
+        style={{ width: size, height: size }}
+        className={`rounded-full object-cover border border-slate-700 shrink-0 ${className}`}
+      />
+    );
+  }
+
   return (
     <svg
       width={size}

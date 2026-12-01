@@ -5,19 +5,28 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
+  Coins,
   Compass,
   Flag,
   Handshake,
   Home,
   Landmark,
+  LayoutDashboard,
   Map as MapIcon,
   Megaphone,
+  Monitor,
   Newspaper,
   RotateCcw,
+  Scale,
+  ScrollText,
+  TrendingUp,
+  Trophy,
+  UserCheck,
   Users,
   Volume2,
   VolumeX,
   Vote,
+  Wallet,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { PartySymbol } from './components/PartySymbol';
@@ -25,56 +34,92 @@ import { TitleScreen } from './components/TitleScreen';
 import { Viewport3D } from './components/Viewport3D';
 import { AlliancePanel } from './components/panels/AlliancePanel';
 import { BmcCivicPanel } from './components/panels/BmcCivicPanel';
+import { CampaignFinancePanel } from './components/panels/CampaignFinancePanel';
 import { CampaignPanel } from './components/panels/CampaignPanel';
+import { CandidatesPanel } from './components/panels/CandidatesPanel';
 import { CountingPanel } from './components/panels/CountingPanel';
+import { DashboardPanel } from './components/panels/DashboardPanel';
+import { EconomyPanel } from './components/panels/EconomyPanel';
+import { LegislativePanel } from './components/panels/LegislativePanel';
 import { MantralayaPanel } from './components/panels/MantralayaPanel';
 import { NewsScenariosPanel } from './components/panels/NewsScenariosPanel';
 import { PartyHqPanel } from './components/panels/PartyHqPanel';
+import { PersonalFinancePanel } from './components/panels/PersonalFinancePanel';
 import { PoliticiansPanel } from './components/panels/PoliticiansPanel';
+import { RecruitmentPanel } from './components/panels/RecruitmentPanel';
 import { VidhanBhavanPanel } from './components/panels/VidhanBhavanPanel';
+import { WinnersDatabasePanel } from './components/panels/WinnersDatabasePanel';
 import { WarRoomPanel } from './components/panels/WarRoomPanel';
 import {
   MUNICIPAL_CORPORATIONS,
-  generateAssemblyConstituencies,
-  generateLokSabhaConstituencies,
-  generateMunicipalWards,
+  MUNICIPAL_COUNCILS,
+  generateMunicipalDataset,
 } from './data/constituencies';
 import { DIVISION_NAMES, MAHARASHTRA_DISTRICTS } from './data/maharashtraMapData';
 import { SceneVisualPayload } from './engine/Rajneeti3DScene';
 import {
+  NewGameConfig,
+  addCandidate,
+  adjudicateAntiDefection,
   advanceCampaignWeek,
+  advanceDelimitationProposal,
   advanceGovernanceQuarter,
-  applyCampaignAction,
+  allocateBudgetToCandidate,
+  applyForBankLoan,
+  assignCabinetMinister,
+  assignPartyCandidateToSeat,
   autoAssignAllianceSeats,
+  buyPersonalAsset,
   completeCountingImmediately,
+  computeDatasetTally,
+  conductByElectionForSeat,
   conductMunicipalMayorElection,
   createInitialGameState,
+  dismissOrResignMinister,
+  editCandidate,
+  evaluateRecruitmentApproach,
+  executeCampaignSpending,
+  executeCommissionerDirective,
   formStateGovernment,
+  introduceLegislativeBill,
+  missLoanPayment,
+  payLoanEmi,
+  precloseLoan,
   startCountingSimulation,
   stepCountingRound,
+  transferPersonalToParty,
   triggerNoConfidenceMotion,
+  withdrawCandidate,
 } from './simulation/gameEngine';
 import { autoSaveGame, loadAutoSavedGame } from './simulation/storage';
 import {
   CampaignActionType,
-  Difficulty,
   ElectionMode,
   GameState,
+  GraphicsQuality,
   PoliticalParty,
   Politician,
   Scene3DMode,
 } from './types/game';
 
 type StationTab =
+  | 'dashboard'
   | 'war_room'
   | 'party_hq'
+  | 'candidates'
   | 'politicians'
   | 'alliances'
   | 'campaign'
+  | 'finance'
   | 'counting'
+  | 'winners'
   | 'vidhan_bhavan'
   | 'mantralaya'
+  | 'recruitment'
+  | 'banking'
+  | 'legislative'
   | 'bmc'
+  | 'economy'
   | 'news';
 
 export default function App() {
@@ -83,7 +128,7 @@ export default function App() {
     return { ...base, phase: 'title' };
   });
   const [hasAutoSave, setHasAutoSave] = useState<boolean>(() => Boolean(loadAutoSavedGame()));
-  const [activeStation, setActiveStation] = useState<StationTab | null>('war_room');
+  const [activeStation, setActiveStation] = useState<StationTab | null>('dashboard');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [hoveredDistrictId, setHoveredDistrictId] = useState<string | null>(null);
   const [focusDistrictTrigger, setFocusDistrictTrigger] = useState<{ districtId: string; seq: number } | null>(null);
@@ -96,11 +141,11 @@ export default function App() {
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = window.setTimeout(() => setToastMsg(null), 3500);
+    const t = window.setTimeout(() => setToastMsg(null), 3600);
     return () => window.clearTimeout(t);
   }, [toastMsg]);
 
-  // Persist active game automatically
+  // Continuous autosave
   useEffect(() => {
     if (gameState.phase !== 'title') {
       autoSaveGame(gameState);
@@ -122,49 +167,61 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [gameState.phase]);
 
-  // Animated counting loop
+  const activeDataset = gameState.elections[gameState.electionMode];
+
+  // Animated counting loop bound to active election dataset
   useEffect(() => {
-    if (!gameState.isCountingActive || gameState.phase !== 'counting') return;
+    if (!activeDataset.isCountingActive || gameState.phase !== 'counting') return;
     const delay = gameState.countingSpeed === 'fast' ? 240 : 850;
     const timer = window.setTimeout(() => {
       setGameState((prev) => {
         const { state: next, newlyDeclared } = stepCountingRound(prev);
-        if (newlyDeclared.length > 0) {
-          soundEngine.seatDeclared(true);
-        } else {
-          soundEngine.countTick();
-        }
+        if (newlyDeclared.length > 0) soundEngine.seatDeclared(true);
+        else soundEngine.countTick();
         return next;
       });
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [gameState.isCountingActive, gameState.phase, gameState.countingRoundGlobal, gameState.countingSpeed]);
+  }, [activeDataset.isCountingActive, activeDataset.countingRound, gameState.phase, gameState.countingSpeed]);
 
   const playerParty = useMemo(
     () => gameState.parties.find((p) => p.id === gameState.playerPartyId) || gameState.parties[0],
     [gameState.parties, gameState.playerPartyId]
   );
 
-  // Build 3D visual payload for Maharashtra map, 288 Vidhan Bhavan seats, and 227+ BMC wards
+  // Build 3D visual payload across 5 isolated datasets
   const visualPayload: SceneVisualPayload = useMemo(() => {
     const partyColorMap: Record<string, string> = {};
     gameState.parties.forEach((p) => {
       partyColorMap[p.id] = p.primaryColor;
     });
 
+    const mapDataset =
+      gameState.electionMode === 'lok_sabha' ? gameState.elections.lok_sabha : gameState.elections.assembly;
+
+    const mapCandLeaderBySeat = new Map<string, string>();
+    for (const c of mapDataset.candidates) {
+      if (c.status === 'withdrawn' || c.votes <= 0) continue;
+      const existing = mapCandLeaderBySeat.get(c.constituencyId);
+      if (!existing) {
+        mapCandLeaderBySeat.set(c.constituencyId, c.partyId);
+      }
+    }
+
     const districtColors: Record<string, string> = {};
     MAHARASHTRA_DISTRICTS.forEach((dist) => {
-      const distSeats = gameState.constituencies.filter((c) => c.districtId === dist.id);
+      const distSeats = mapDataset.constituencies.filter((c) => c.districtId === dist.id);
       const counts: Record<string, number> = {};
       distSeats.forEach((seat) => {
         let pid = seat.winnerPartyId;
         if (!pid && seat.countedVotes > 0) {
-          const top = [...seat.candidates].sort((a, b) => b.votes - a.votes)[0];
+          const top = mapDataset.candidates
+            .filter((c) => c.constituencyId === seat.id && c.status !== 'withdrawn')
+            .sort((a, b) => b.votes - a.votes)[0];
           pid = top?.partyId || null;
         }
         if (!pid && gameState.phase !== 'title') {
-          const best = Object.entries(seat.partySupport).sort((a, b) => b[1] - a[1])[0]?.[0];
-          pid = best || null;
+          pid = Object.entries(seat.partySupport).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
         }
         if (pid) counts[pid] = (counts[pid] || 0) + 1;
       });
@@ -172,19 +229,27 @@ export default function App() {
       districtColors[dist.id] = dominant ? partyColorMap[dominant] || '#334155' : '#243044';
     });
 
-    const assemblySeatColors = gameState.constituencies.slice(0, 288).map((seat) => {
+    const assemblySeatColors = gameState.elections.assembly.constituencies.slice(0, 288).map((seat) => {
       if (seat.winnerPartyId) return partyColorMap[seat.winnerPartyId] || '#475569';
       if (seat.countedVotes > 0) {
-        const top = [...seat.candidates].sort((a, b) => b.votes - a.votes)[0];
+        const top = gameState.elections.assembly.candidates
+          .filter((c) => c.constituencyId === seat.id && c.status !== 'withdrawn')
+          .sort((a, b) => b.votes - a.votes)[0];
         if (top) return partyColorMap[top.partyId] || '#475569';
       }
       return '#334155';
     });
 
-    const wardColors = gameState.municipalWards.map((w) => {
+    const localDataset =
+      gameState.electionMode === 'municipal_corp' || gameState.electionMode === 'municipal_council'
+        ? gameState.elections[gameState.electionMode]
+        : gameState.elections.bmc;
+    const wardColors = localDataset.constituencies.map((w) => {
       if (w.winnerPartyId) return partyColorMap[w.winnerPartyId] || '#475569';
       if (w.countedVotes > 0) {
-        const top = [...w.candidates].sort((a, b) => b.votes - a.votes)[0];
+        const top = localDataset.candidates
+          .filter((c) => c.constituencyId === w.id && c.status !== 'withdrawn')
+          .sort((a, b) => b.votes - a.votes)[0];
         if (top) return partyColorMap[top.partyId] || '#475569';
       }
       return '#334155';
@@ -192,6 +257,7 @@ export default function App() {
 
     return {
       sceneMode: gameState.scene3D,
+      graphicsQuality: gameState.graphicsQuality,
       isTitleScreen: gameState.phase === 'title',
       selectedDistrictId: gameState.selectedDistrictId,
       districtColors,
@@ -201,16 +267,16 @@ export default function App() {
     };
   }, [gameState]);
 
-  const handleStartScenario = useCallback((scenarioId: string, difficulty: Difficulty, customDate: string) => {
+  const handleStartScenario = useCallback((scenarioId: string, config: NewGameConfig) => {
     soundEngine.allianceSeal();
-    const fresh = createInitialGameState(scenarioId, difficulty, customDate);
+    const fresh = createInitialGameState(scenarioId, config);
     setGameState(fresh);
     setDockCollapsed(false);
     if (fresh.phase === 'setup') setActiveStation('party_hq');
     else if (fresh.phase === 'campaign') setActiveStation('campaign');
     else if (fresh.phase === 'government_formation') setActiveStation('vidhan_bhavan');
     else if (fresh.phase === 'governance') setActiveStation('mantralaya');
-    else setActiveStation('war_room');
+    else setActiveStation('dashboard');
   }, []);
 
   const handleResumeSaved = useCallback(() => {
@@ -218,7 +284,7 @@ export default function App() {
     if (saved) {
       soundEngine.click();
       setGameState(saved);
-      setActiveStation('war_room');
+      setActiveStation('dashboard');
     }
   }, []);
 
@@ -235,68 +301,83 @@ export default function App() {
 
   const handleSwitchElectionMode = (mode: ElectionMode) => {
     soundEngine.click();
-    setGameState((prev) => {
-      if (mode === 'municipal') {
-        return {
-          ...prev,
-          electionMode: 'municipal',
-          scene3D: 'bmc',
-          phase: prev.phase === 'title' ? 'campaign' : prev.phase,
-        };
-      }
-      const nextSeats =
-        mode === 'lok_sabha'
-          ? generateLokSabhaConstituencies(prev.parties, prev.politicians)
-          : generateAssemblyConstituencies(prev.parties, prev.politicians);
-      return {
-        ...prev,
-        electionMode: mode,
-        scene3D: 'map',
-        constituencies: nextSeats,
-        countingRoundGlobal: 0,
-        isCountingActive: false,
-      };
-    });
-    showToast(`Switched arena to ${mode.replace('_', ' ').toUpperCase()}.`);
+    const isLocal = mode === 'bmc' || mode === 'municipal_corp' || mode === 'municipal_council';
+    setGameState((prev) => ({
+      ...prev,
+      electionMode: mode,
+      scene3D: isLocal ? 'bmc' : 'map',
+    }));
+    showToast(`Switched active database to ${gameState.elections[mode].label}.`);
   };
 
-  const handleSwitchMunicipalCorp = (corpId: string, customWardCount?: number) => {
-    const baseCfg = MUNICIPAL_CORPORATIONS.find((c) => c.id === corpId) || MUNICIPAL_CORPORATIONS[0];
+  const handleSwitchMunicipalBody = (
+    mode: 'bmc' | 'municipal_corp' | 'municipal_council',
+    corpId: string,
+    customWardCount?: number
+  ) => {
+    const list = mode === 'municipal_council' ? MUNICIPAL_COUNCILS : MUNICIPAL_CORPORATIONS;
+    const baseCfg = list.find((c) => c.id === corpId) || list[0];
     const totalWards = customWardCount || baseCfg.totalWards;
     const cfg = {
       ...baseCfg,
       totalWards,
       majorityMark: Math.floor(totalWards / 2) + 1,
     };
-    setGameState((prev) => ({
-      ...prev,
-      municipalConfig: cfg,
-      municipalWards: generateMunicipalWards(cfg, prev.parties, prev.politicians),
-      countingRoundGlobal: 0,
-      isCountingActive: false,
-    }));
-    showToast(`Configured ${cfg.name} with ${cfg.totalWards} wards (Majority ${cfg.majorityMark}).`);
+    setGameState((prev) => {
+      const nextDs = generateMunicipalDataset(mode, cfg, prev.parties, prev.politicians);
+      return {
+        ...prev,
+        electionMode: mode,
+        municipalConfig: cfg,
+        elections: { ...prev.elections, [mode]: nextDs },
+        municipalGov: {
+          ...prev.municipalGov,
+          corporationId: cfg.id,
+          corporatorTally: computeDatasetTally(nextDs, prev.parties),
+        },
+      };
+    });
+    showToast(`Configured ${cfg.name} (${cfg.totalWards} wards, majority ${cfg.majorityMark}).`);
+  };
+
+  const cycleGraphicsQuality = () => {
+    const order: GraphicsQuality[] = ['low', 'medium', 'high'];
+    const next = order[(order.indexOf(gameState.graphicsQuality) + 1) % order.length];
+    setGameState((p) => ({ ...p, graphicsQuality: next }));
+    showToast(`3D Graphics Quality set to ${next.toUpperCase()}.`);
   };
 
   const hoveredDistrict = MAHARASHTRA_DISTRICTS.find((d) => d.id === hoveredDistrictId);
   const selectedDistrict = MAHARASHTRA_DISTRICTS.find((d) => d.id === gameState.selectedDistrictId);
 
   const stations: { id: StationTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'war_room', label: 'War Room', icon: MapIcon },
     { id: 'party_hq', label: 'Party HQ', icon: Flag },
+    { id: 'candidates', label: 'Candidates', icon: UserCheck },
     { id: 'politicians', label: 'Leaders', icon: Users },
     { id: 'alliances', label: 'Alliances', icon: Handshake },
     { id: 'campaign', label: 'Campaign', icon: Megaphone },
+    { id: 'finance', label: 'Camp. ₹', icon: Coins },
     { id: 'counting', label: 'Counting', icon: Vote },
-    { id: 'vidhan_bhavan', label: 'Assembly', icon: Award },
-    { id: 'mantralaya', label: 'Mantralaya', icon: Briefcase },
-    { id: 'bmc', label: 'BMC Civic', icon: Building2 },
-    { id: 'news', label: 'News & Save', icon: Newspaper },
+    { id: 'winners', label: 'Winners DB', icon: Trophy },
+    { id: 'vidhan_bhavan', label: 'Gov Form', icon: Award },
+    { id: 'mantralaya', label: 'Cabinet', icon: Briefcase },
+    { id: 'recruitment', label: '10th Sch.', icon: Scale },
+    { id: 'banking', label: 'Bank/Loans', icon: Wallet },
+    { id: 'legislative', label: '288 Bills', icon: ScrollText },
+    { id: 'bmc', label: 'Civic/BMC', icon: Building2 },
+    { id: 'economy', label: 'Economy', icon: TrendingUp },
+    { id: 'news', label: 'Save/Tests', icon: Newspaper },
   ];
+
+  const isLocalActive =
+    gameState.electionMode === 'bmc' ||
+    gameState.electionMode === 'municipal_corp' ||
+    gameState.electionMode === 'municipal_council';
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#090D14]">
-      {/* Isolated 3D WebGL Viewport */}
       <Viewport3D
         visualPayload={visualPayload}
         focusDistrictTrigger={focusDistrictTrigger}
@@ -305,7 +386,6 @@ export default function App() {
         onHoverDistrict={setHoveredDistrictId}
       />
 
-      {/* Title Screen */}
       {gameState.phase === 'title' && (
         <TitleScreen
           hasAutoSave={hasAutoSave}
@@ -314,51 +394,65 @@ export default function App() {
         />
       )}
 
-      {/* Playing HUD & Collapsible Command Dock */}
       {gameState.phase !== 'title' && (
         <>
-          {/* Top Bar: Minimalist Status & 3D Environment Switcher */}
+          {/* Top HUD Bar */}
           <div className="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-            {/* Top-Left Party & Campaign Status */}
-            <div className="pointer-events-auto flex items-center gap-3 bg-[#0D1117]/94 border border-slate-800 rounded-lg px-3.5 py-2 shadow-lg">
+            <div className="pointer-events-auto flex items-center gap-3 bg-[#0D1117]/95 border border-slate-800 rounded-lg px-3.5 py-2 shadow-lg">
               <div className="flex items-center gap-2 pr-3 border-r border-slate-800">
-                <PartySymbol symbol={playerParty.symbol} color={playerParty.primaryColor} size={20} />
+                <PartySymbol
+                  symbol={playerParty.symbol}
+                  color={playerParty.primaryColor}
+                  logoDataUrl={playerParty.logoDataUrl}
+                  size={20}
+                />
                 <div>
                   <div className="text-xs font-bold text-slate-100 leading-tight">{playerParty.shortName}</div>
                   <div className="text-[10px] text-slate-400 leading-tight">{gameState.electionDateLabel}</div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
-                <div>
-                  <span className="text-slate-400">Funds </span>
-                  <span className="text-emerald-400 font-semibold">₹{playerParty.fundsCr}Cr</span>
-                </div>
+              <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+                <button
+                  onClick={() => setActiveStation('finance')}
+                  className="cursor-pointer hover:underline"
+                  title="Party Election Treasury"
+                >
+                  <span className="text-slate-400">Party </span>
+                  <span className="text-emerald-400 font-semibold">
+                    ₹{gameState.campaignFinance.totalPartyTreasuryCr.toFixed(1)}Cr
+                  </span>
+                </button>
+                <button
+                  onClick={() => setActiveStation('banking')}
+                  className="hidden sm:inline cursor-pointer hover:underline"
+                  title="Personal Liquid Balance"
+                >
+                  <span className="text-slate-400">Pers </span>
+                  <span className="text-sky-400 font-semibold">
+                    ₹{gameState.personalFinance.balanceCr.toFixed(1)}Cr
+                  </span>
+                </button>
                 <div>
                   <span className="text-slate-400">Cap </span>
-                  <span className="text-sky-400 font-semibold">{gameState.politicalCapital}</span>
+                  <span className="text-amber-300 font-semibold">{gameState.politicalCapital}</span>
                 </div>
-                <div className="hidden sm:block">
+                <div className="hidden md:block">
                   <span className="text-slate-400">Mode </span>
                   <span className="text-amber-400 font-semibold uppercase">
-                    {gameState.electionMode === 'lok_sabha'
-                      ? '48 LS'
-                      : gameState.electionMode === 'municipal'
-                        ? `${gameState.municipalConfig.totalWards} Wards`
-                        : '288 MLA'}
+                    {activeDataset.electionType} ({activeDataset.totalSeats})
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Top-Right 3D Environment Switcher & Audio/Menu */}
-            <div className="pointer-events-auto flex items-center gap-1.5 bg-[#0D1117]/94 border border-slate-800 rounded-lg p-1.5 shadow-lg">
+            <div className="pointer-events-auto flex items-center gap-1 bg-[#0D1117]/95 border border-slate-800 rounded-lg p-1.5 shadow-lg">
               {(
                 [
                   { id: 'map', label: '3D Map', icon: MapIcon },
                   { id: 'assembly', label: 'Vidhan Bhavan', icon: Landmark },
                   { id: 'mantralaya', label: 'Mantralaya', icon: Award },
-                  { id: 'bmc', label: 'BMC HQ', icon: Building2 },
+                  { id: 'bmc', label: 'Civic HQ', icon: Building2 },
                 ] as { id: Scene3DMode; label: string; icon: React.FC<{ className?: string }> }[]
               ).map((env) => {
                 const Icon = env.icon;
@@ -380,6 +474,15 @@ export default function App() {
               })}
 
               <button
+                onClick={cycleGraphicsQuality}
+                className="px-2 py-1.5 text-[11px] font-mono text-sky-300 hover:bg-slate-800 rounded cursor-pointer flex items-center gap-1"
+                title="Cycle 3D Graphics Quality (Low/Medium/High)"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline uppercase">{gameState.graphicsQuality}</span>
+              </button>
+
+              <button
                 onClick={() => setResetCameraSeq((s) => s + 1)}
                 className="p-1.5 text-slate-300 hover:text-amber-400 hover:bg-slate-800 rounded cursor-pointer"
                 title="Reset 3D Camera"
@@ -399,7 +502,16 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setGameState((p) => ({ ...p, phase: 'title', isCountingActive: false }))}
+                onClick={() =>
+                  setGameState((p) => ({
+                    ...p,
+                    phase: 'title',
+                    elections: {
+                      ...p.elections,
+                      [p.electionMode]: { ...p.elections[p.electionMode], isCountingActive: false },
+                    },
+                  }))
+                }
                 className="p-1.5 text-slate-300 hover:text-amber-400 hover:bg-slate-800 rounded cursor-pointer"
                 title="Return to Title Screen"
               >
@@ -408,12 +520,9 @@ export default function App() {
             </div>
           </div>
 
-          {/* Live Hover / Selected District Quick Pill (unobtrusive top-left below status) */}
           {(hoveredDistrict || (selectedDistrict && !activeStation && gameState.scene3D === 'map')) && (
             <div className="fixed top-16 left-3 z-10 pointer-events-none bg-[#0D1117]/92 border border-slate-800 rounded-lg px-3 py-2 text-xs">
-              <div className="font-semibold text-amber-300">
-                {(hoveredDistrict || selectedDistrict)!.name} District
-              </div>
+              <div className="font-semibold text-amber-300">{(hoveredDistrict || selectedDistrict)!.name} District</div>
               <div className="text-slate-400 font-mono tabular-nums">
                 {DIVISION_NAMES[(hoveredDistrict || selectedDistrict)!.division]} ·{' '}
                 {(hoveredDistrict || selectedDistrict)!.assemblySeats} MLA ·{' '}
@@ -422,17 +531,16 @@ export default function App() {
             </div>
           )}
 
-          {/* Toast Notification */}
           {toastMsg && (
-            <div className="fixed top-16 right-3 z-30 bg-[#0D1117] border border-amber-500/60 text-amber-200 px-3.5 py-2 rounded-lg text-xs shadow-lg">
+            <div className="fixed top-16 right-3 z-30 bg-[#0D1117] border border-amber-500/60 text-amber-200 px-3.5 py-2 rounded-lg text-xs shadow-lg max-w-sm">
               {toastMsg}
             </div>
           )}
 
-          {/* Live Simulated News & Counting Ticker */}
+          {/* Simulated Ticker */}
           <div className="fixed bottom-0 left-0 right-0 z-10 bg-[#090D14]/95 border-t border-slate-800 h-7 flex items-center overflow-hidden pointer-events-none">
             <div className="px-3 bg-amber-500 text-slate-950 font-mono font-bold text-[10px] h-full flex items-center shrink-0">
-              RAJNEETI 24x7 · SIMULATED
+              MAHARASHTRA RAJNITI · SIMULATED
             </div>
             <div className="flex-1 overflow-hidden">
               <div className="animate-ticker text-xs text-slate-300 whitespace-nowrap gap-10 px-4">
@@ -448,11 +556,10 @@ export default function App() {
 
           {/* Collapsible Bottom Command Dock + Drawer */}
           <div
-            className={`fixed left-1/2 -translate-x-1/2 z-20 w-[min(1060px,96vw)] transition-transform duration-200 ${
+            className={`fixed left-1/2 -translate-x-1/2 z-20 w-[min(1180px,97vw)] transition-transform duration-200 ${
               dockCollapsed ? 'bottom-8 translate-y-[calc(100%+12px)]' : 'bottom-9 translate-y-0'
             }`}
           >
-            {/* Collapse / Expand Handle */}
             <div className="flex justify-center mb-1.5">
               <button
                 onClick={() => setDockCollapsed((v) => !v)}
@@ -463,9 +570,8 @@ export default function App() {
               </button>
             </div>
 
-            {/* Active Station Strategy Drawer */}
             {activeStation && !dockCollapsed && (
-              <div className="mb-2 bg-[#0D1117]/96 border border-slate-700/90 rounded-xl p-4 shadow-2xl max-h-[60vh] overflow-y-auto">
+              <div className="mb-2 bg-[#0D1117]/96 border border-slate-700/90 rounded-xl p-4 shadow-2xl max-h-[62vh] overflow-y-auto">
                 <div className="flex justify-end mb-1">
                   <button
                     onClick={() => setActiveStation(null)}
@@ -475,21 +581,32 @@ export default function App() {
                   </button>
                 </div>
 
+                {activeStation === 'dashboard' && (
+                  <DashboardPanel
+                    state={gameState}
+                    onNavigateStation={(st) => setActiveStation(st as StationTab)}
+                    onSwitchElectionMode={handleSwitchElectionMode}
+                  />
+                )}
+
                 {activeStation === 'war_room' && (
                   <WarRoomPanel
                     state={gameState}
                     onSelectDistrict={handleSelectDistrict3D}
                     onSwitchElectionMode={handleSwitchElectionMode}
-                    onSwitchMunicipalCorp={handleSwitchMunicipalCorp}
-                    onUpdateConstituency={(seatId, updates) => {
+                    onSwitchMunicipalBody={handleSwitchMunicipalBody}
+                    onUpdateConstituency={(electionType, seatId, updates) => {
                       setGameState((prev) => ({
                         ...prev,
-                        constituencies: prev.constituencies.map((c) =>
-                          c.id === seatId ? { ...c, ...updates } : c
-                        ),
-                        municipalWards: prev.municipalWards.map((w) =>
-                          w.id === seatId ? { ...w, ...updates } : w
-                        ),
+                        elections: {
+                          ...prev.elections,
+                          [electionType]: {
+                            ...prev.elections[electionType],
+                            constituencies: prev.elections[electionType].constituencies.map((c) =>
+                              c.id === seatId ? { ...c, ...updates } : c
+                            ),
+                          },
+                        },
                       }));
                       showToast('Constituency parameters updated.');
                     }}
@@ -513,28 +630,88 @@ export default function App() {
                       }))
                     }
                     onCreateParty={(newParty: PoliticalParty) => {
-                      setGameState((prev) => ({
-                        ...prev,
-                        playerPartyId: newParty.id,
-                        parties: [
+                      setGameState((prev) => {
+                        const updatedParties = [
                           newParty,
                           ...prev.parties.map((p) => ({ ...p, isPlayerParty: false })),
-                        ],
-                        constituencies: prev.constituencies.map((c) => ({
-                          ...c,
-                          partySupport: { ...c.partySupport, [newParty.id]: 34 },
-                          candidates: [
-                            ...c.candidates,
-                            {
-                              id: `cand_${c.id}_${newParty.id}`,
-                              name: `${newParty.shortName} Nominee`,
-                              partyId: newParty.id,
-                              reputation: 60,
-                              votes: 0,
-                            },
-                          ],
-                        })),
-                      }));
+                        ];
+                        const nextElections = { ...prev.elections };
+                        (Object.keys(nextElections) as ElectionMode[]).forEach((m) => {
+                          const ds = nextElections[m];
+                          nextElections[m] = {
+                            ...ds,
+                            constituencies: ds.constituencies.map((c) => ({
+                              ...c,
+                              partySupport: { ...c.partySupport, [newParty.id]: 34 },
+                            })),
+                            candidates: [
+                              ...ds.candidates,
+                              ...ds.constituencies.map((c) => ({
+                                id: `cand_${ds.electionId}_${c.id}_${newParty.id}`,
+                                name: `${newParty.shortName} Nominee`,
+                                avatarInitials: newParty.shortName.slice(0, 2),
+                                partyId: newParty.id,
+                                electionId: ds.electionId,
+                                electionType: m,
+                                constituencyId: c.id,
+                                constituencyName: c.name,
+                                districtId: c.districtId,
+                                gender: 'Male' as const,
+                                reservationCategory: c.reservationCategory,
+                                experienceYears: 6,
+                                popularity: 60,
+                                publicReputation: 60,
+                                loyalty: 82,
+                                allocatedBudgetCr: 0,
+                                spentCr: 0,
+                                visibilityBoost: 0,
+                                votes: 0,
+                                votePct: 0,
+                                status: 'nominated' as const,
+                              })),
+                            ],
+                          };
+                        });
+                        return {
+                          ...prev,
+                          playerPartyId: newParty.id,
+                          parties: updatedParties,
+                          elections: nextElections,
+                        };
+                      });
+                      showToast(`Created ${newParty.shortName} across all 5 election systems!`);
+                    }}
+                  />
+                )}
+
+                {activeStation === 'candidates' && (
+                  <CandidatesPanel
+                    state={gameState}
+                    onSwitchElectionMode={handleSwitchElectionMode}
+                    onAddCandidate={(electionType, input) => {
+                      const res = addCandidate(gameState, electionType, input);
+                      if (res.error) {
+                        soundEngine.alert();
+                        return res.error;
+                      }
+                      soundEngine.click();
+                      setGameState(res.state);
+                      showToast(`Nominated ${res.candidate?.name} in ${electionType}.`);
+                      return null;
+                    }}
+                    onEditCandidate={(electionType, candidateId, updates) => {
+                      setGameState((prev) => editCandidate(prev, electionType, candidateId, updates));
+                      showToast('Candidate details updated.');
+                    }}
+                    onWithdrawCandidate={(electionType, candidateId) => {
+                      setGameState((prev) => withdrawCandidate(prev, electionType, candidateId));
+                      showToast('Candidate withdrawn from race.');
+                    }}
+                    onAssignPoliticianToSeat={(electionType, constituencyId, partyId, politicianId) => {
+                      setGameState((prev) =>
+                        assignPartyCandidateToSeat(prev, electionType, constituencyId, partyId, politicianId)
+                      );
+                      showToast('Politician assigned to seat ticket.');
                     }}
                   />
                 )}
@@ -576,15 +753,16 @@ export default function App() {
                     ) => {
                       soundEngine.allianceSeal();
                       setGameState((prev) => {
+                        const ds = prev.elections[prev.electionMode];
                         const existing = prev.alliances.find(
                           (a) => a.isActive && a.memberPartyIds.includes(prev.playerPartyId)
                         );
-                        const totalSeats =
-                          prev.electionMode === 'lok_sabha'
-                            ? 48
-                            : prev.electionMode === 'municipal'
-                              ? prev.municipalConfig.totalWards
-                              : 288;
+                        const promisedCmPartyId =
+                          cmFormula === 'player_party'
+                            ? prev.playerPartyId
+                            : cmFormula === 'target_party'
+                              ? targetPartyId
+                              : null;
 
                         if (existing) {
                           const members = Array.from(new Set([...existing.memberPartyIds, targetPartyId]));
@@ -592,24 +770,27 @@ export default function App() {
                             ...existing,
                             name: allianceName,
                             memberPartyIds: members,
+                            promisedCmPartyId: promisedCmPartyId ?? existing.promisedCmPartyId,
                             seatAllocation: {
                               ...existing.seatAllocation,
                               [targetPartyId]: proposedSeatsForTarget,
-                              [prev.playerPartyId]: Math.max(10, totalSeats - proposedSeatsForTarget),
+                              [prev.playerPartyId]: Math.max(4, ds.totalSeats - proposedSeatsForTarget),
                             },
                             ministrySharePromise: {
                               ...existing.ministrySharePromise,
                               [targetPartyId]: proposedMinistriesForTarget,
                             },
+                            partyTrust: { ...existing.partyTrust, [targetPartyId]: 82 },
+                            partnerSatisfaction: { ...existing.partnerSatisfaction, [targetPartyId]: 82 },
                             commonManifesto: commonPromises,
                           };
-                          const updatedAlliances = prev.alliances.map((a) =>
-                            a.id === existing.id ? updatedAlliance : a
-                          );
                           return {
                             ...prev,
-                            alliances: updatedAlliances,
-                            constituencies: autoAssignAllianceSeats(prev.constituencies, updatedAlliance),
+                            alliances: prev.alliances.map((a) => (a.id === existing.id ? updatedAlliance : a)),
+                            elections: {
+                              ...prev.elections,
+                              [prev.electionMode]: autoAssignAllianceSeats(ds, updatedAlliance),
+                            },
                           };
                         }
 
@@ -619,28 +800,38 @@ export default function App() {
                           leadPartyId: prev.playerPartyId,
                           memberPartyIds: [prev.playerPartyId, targetPartyId],
                           seatAllocation: {
-                            [prev.playerPartyId]: Math.max(10, totalSeats - proposedSeatsForTarget),
+                            [prev.playerPartyId]: Math.max(4, ds.totalSeats - proposedSeatsForTarget),
                             [targetPartyId]: proposedSeatsForTarget,
                           },
-                          cmCandidatePartyId: cmFormula === 'player_party' ? prev.playerPartyId : null,
+                          promisedCmPartyId,
+                          promisedDeputyCmParties: [targetPartyId],
                           cmCandidateName:
                             cmFormula === 'player_party'
                               ? `${playerParty.shortName} Nominee`
-                              : cmFormula === 'rotational'
-                                ? '2.5-Yr Rotational CM'
-                                : 'Largest Coalition Partner',
+                              : cmFormula === 'target_party'
+                                ? `${targetPartyId.toUpperCase()} Nominee`
+                                : cmFormula === 'rotational'
+                                  ? '2.5-Yr Rotational CM'
+                                  : 'Largest Coalition Partner',
                           commonManifesto: commonPromises,
                           ministrySharePromise: {
-                            [prev.playerPartyId]: 18 - proposedMinistriesForTarget,
+                            [prev.playerPartyId]: Math.max(2, 18 - proposedMinistriesForTarget),
                             [targetPartyId]: proposedMinistriesForTarget,
                           },
+                          cabinetSizeLimit: 18,
+                          partyTrust: { [prev.playerPartyId]: 85, [targetPartyId]: 80 },
+                          partnerSatisfaction: { [prev.playerPartyId]: 85, [targetPartyId]: 80 },
                           cohesion: 80,
+                          agreementBroken: false,
                           isActive: true,
                         };
                         return {
                           ...prev,
                           alliances: [...prev.alliances, newAlliance],
-                          constituencies: autoAssignAllianceSeats(prev.constituencies, newAlliance),
+                          elections: {
+                            ...prev.elections,
+                            [prev.electionMode]: autoAssignAllianceSeats(ds, newAlliance),
+                          },
                         };
                       });
                       showToast(`Alliance pact signed with ${targetPartyId.toUpperCase()}!`);
@@ -650,9 +841,7 @@ export default function App() {
                       setGameState((prev) => ({
                         ...prev,
                         parties: prev.parties.map((p) =>
-                          p.id === prev.playerPartyId
-                            ? { ...p, credibility: Math.max(20, p.credibility - 8) }
-                            : p
+                          p.id === prev.playerPartyId ? { ...p, credibility: Math.max(20, p.credibility - 8) } : p
                         ),
                         alliances: prev.alliances
                           .map((a) =>
@@ -674,21 +863,26 @@ export default function App() {
                         if (!al) return prev;
                         return {
                           ...prev,
-                          constituencies: autoAssignAllianceSeats(prev.constituencies, al),
-                          municipalWards: autoAssignAllianceSeats(prev.municipalWards, al),
+                          elections: {
+                            ...prev.elections,
+                            [prev.electionMode]: autoAssignAllianceSeats(prev.elections[prev.electionMode], al),
+                          },
                         };
                       });
-                      showToast('Seats auto-distributed among alliance partners by local strength.');
+                      showToast('Seats auto-distributed among coalition partners.');
                     }}
                     onAssignSingleSeat={(seatId, partyId) => {
                       setGameState((prev) => ({
                         ...prev,
-                        constituencies: prev.constituencies.map((c) =>
-                          c.id === seatId ? { ...c, assignedPartyId: partyId || null } : c
-                        ),
-                        municipalWards: prev.municipalWards.map((w) =>
-                          w.id === seatId ? { ...w, assignedPartyId: partyId || null } : w
-                        ),
+                        elections: {
+                          ...prev.elections,
+                          [prev.electionMode]: {
+                            ...prev.elections[prev.electionMode],
+                            constituencies: prev.elections[prev.electionMode].constituencies.map((c) =>
+                              c.id === seatId ? { ...c, assignedPartyId: partyId || null } : c
+                            ),
+                          },
+                        },
                       }));
                     }}
                   />
@@ -697,8 +891,8 @@ export default function App() {
                 {activeStation === 'campaign' && (
                   <CampaignPanel
                     state={gameState}
-                    onExecuteAction={(action: CampaignActionType, distId, seatId) => {
-                      const res = applyCampaignAction(gameState, action, distId, seatId);
+                    onExecuteAction={(action: CampaignActionType, distId, seatId, candId) => {
+                      const res = executeCampaignSpending(gameState, gameState.electionMode, action, distId, seatId, candId);
                       if (res.error) {
                         soundEngine.alert();
                         showToast(res.error);
@@ -720,40 +914,75 @@ export default function App() {
                   />
                 )}
 
+                {activeStation === 'finance' && (
+                  <CampaignFinancePanel
+                    state={gameState}
+                    onAllocateCandidateBudget={(electionType, candidateId, amountCr) => {
+                      const res = allocateBudgetToCandidate(gameState, electionType, candidateId, amountCr);
+                      if (res.error) {
+                        soundEngine.alert();
+                        return { error: res.error };
+                      }
+                      soundEngine.click();
+                      setGameState(res.state);
+                      return { message: res.message };
+                    }}
+                    onApplyAutoPlanState={(nextState, msg) => {
+                      soundEngine.allianceSeal();
+                      setGameState(nextState);
+                      showToast(msg);
+                    }}
+                  />
+                )}
+
                 {activeStation === 'counting' && (
                   <CountingPanel
                     state={gameState}
                     onStartOrResumeCounting={() => {
                       soundEngine.click();
-                      setGameState((prev) =>
-                        prev.countingRoundGlobal === 0
-                          ? startCountingSimulation(prev)
-                          : { ...prev, phase: 'counting', isCountingActive: true }
-                      );
+                      setGameState((prev) => {
+                        const ds = prev.elections[prev.electionMode];
+                        if (ds.countingRound === 0) return startCountingSimulation(prev);
+                        return {
+                          ...prev,
+                          phase: 'counting',
+                          elections: { ...prev.elections, [prev.electionMode]: { ...ds, isCountingActive: true } },
+                        };
+                      });
                     }}
                     onPauseCounting={() =>
-                      setGameState((prev) => ({ ...prev, isCountingActive: false }))
+                      setGameState((prev) => ({
+                        ...prev,
+                        elections: {
+                          ...prev.elections,
+                          [prev.electionMode]: { ...prev.elections[prev.electionMode], isCountingActive: false },
+                        },
+                      }))
                     }
                     onFastForward={() => {
                       soundEngine.seatDeclared(true);
                       setGameState((prev) => completeCountingImmediately(prev));
                     }}
                     onProceedAfterCounting={() => {
-                      if (gameState.electionMode === 'municipal') {
-                        setGameState((prev) => ({
-                          ...prev,
-                          phase: 'municipal_mayor',
-                          scene3D: 'bmc',
-                        }));
+                      if (isLocalActive) {
+                        setGameState((prev) => ({ ...prev, phase: 'municipal_mayor', scene3D: 'bmc' }));
                         setActiveStation('bmc');
                       } else {
-                        setGameState((prev) => ({
-                          ...prev,
-                          phase: 'government_formation',
-                          scene3D: 'assembly',
-                        }));
+                        setGameState((prev) => ({ ...prev, phase: 'government_formation', scene3D: 'assembly' }));
                         setActiveStation('vidhan_bhavan');
                       }
+                    }}
+                  />
+                )}
+
+                {activeStation === 'winners' && (
+                  <WinnersDatabasePanel
+                    state={gameState}
+                    onConductByElection={(electionType, constituencyId) => {
+                      const res = conductByElectionForSeat(gameState, electionType, constituencyId);
+                      soundEngine.seatDeclared(true);
+                      setGameState(res.state);
+                      showToast(res.message);
                     }}
                   />
                 )}
@@ -761,28 +990,26 @@ export default function App() {
                 {activeStation === 'vidhan_bhavan' && (
                   <VidhanBhavanPanel
                     state={gameState}
-                    onFormGovernment={(cmId, deputyCmIds, coalitionPartyIds, indSupport) => {
+                    onFormGovernment={(cmId, deputyCmIds, coalitionPartyIds, indSupport, options) => {
                       const res = formStateGovernment(
                         gameState,
                         cmId,
                         deputyCmIds,
                         coalitionPartyIds,
-                        indSupport
+                        indSupport,
+                        options
                       );
                       if (res.error) {
                         soundEngine.alert();
-                        return res.error;
+                        if (res.agreementBroken) setGameState(res.state);
+                        return { error: res.error, agreementBroken: res.agreementBroken };
                       }
                       soundEngine.oathFanfare();
                       setGameState(res.state);
-                      return null;
+                      return { error: null };
                     }}
                     onEnterGovernance={() => {
-                      setGameState((prev) => ({
-                        ...prev,
-                        phase: 'governance',
-                        scene3D: 'mantralaya',
-                      }));
+                      setGameState((prev) => ({ ...prev, phase: 'governance', scene3D: 'mantralaya' }));
                       setActiveStation('mantralaya');
                     }}
                   />
@@ -792,21 +1019,18 @@ export default function App() {
                   <MantralayaPanel
                     state={gameState}
                     onAssignMinister={(ministryId, politicianId) => {
+                      const res = assignCabinetMinister(gameState, ministryId, politicianId);
+                      if (res.error) {
+                        soundEngine.alert();
+                        return { error: res.error };
+                      }
                       soundEngine.click();
-                      setGameState((prev) => {
-                        const pol = prev.politicians.find((p) => p.id === politicianId);
-                        return {
-                          ...prev,
-                          stateGov: {
-                            ...prev.stateGov,
-                            ministries: prev.stateGov.ministries.map((m) =>
-                              m.id === ministryId
-                                ? { ...m, ministerId: politicianId, partyId: pol?.partyId || null }
-                                : m
-                            ),
-                          },
-                        };
-                      });
+                      setGameState(res.state);
+                      return { warning: res.warning };
+                    }}
+                    onDismissOrResignMinister={(ministryId, kind) => {
+                      soundEngine.alert();
+                      setGameState((prev) => dismissOrResignMinister(prev, ministryId, kind));
                     }}
                     onAdjustMinistryBudget={(ministryId, budgetCr) => {
                       setGameState((prev) => ({
@@ -847,16 +1071,106 @@ export default function App() {
                   />
                 )}
 
+                {activeStation === 'recruitment' && (
+                  <RecruitmentPanel
+                    state={gameState}
+                    onApproachPolitician={(politicianId, electionType, constituencyId, offer) => {
+                      const res = evaluateRecruitmentApproach(gameState, politicianId, electionType, constituencyId, offer);
+                      if (res.error) soundEngine.alert();
+                      else soundEngine.allianceSeal();
+                      setGameState(res.state);
+                      return { error: res.error, summary: res.record.aiReason };
+                    }}
+                    onAdjudicateAntiDefection={(caseId, ruling) => {
+                      const res = adjudicateAntiDefection(gameState, caseId, ruling);
+                      soundEngine.click();
+                      setGameState(res.state);
+                      showToast(res.message);
+                    }}
+                    onConductByElection={(electionType, constituencyId) => {
+                      const res = conductByElectionForSeat(gameState, electionType, constituencyId);
+                      soundEngine.seatDeclared(true);
+                      setGameState(res.state);
+                      showToast(res.message);
+                    }}
+                  />
+                )}
+
+                {activeStation === 'banking' && (
+                  <PersonalFinancePanel
+                    state={gameState}
+                    onApplyLoan={(loanType, principalCr, rate, months) => {
+                      const res = applyForBankLoan(gameState, loanType, principalCr, rate, months);
+                      if (res.error) {
+                        soundEngine.alert();
+                        return { error: res.error };
+                      }
+                      soundEngine.click();
+                      setGameState(res.state);
+                      return { message: `Loan disbursed: +₹${principalCr.toFixed(2)} Cr to Personal Balance.` };
+                    }}
+                    onPayLoanEmi={(loanId) => {
+                      const res = payLoanEmi(gameState, loanId);
+                      if (res.error) return { error: res.error };
+                      soundEngine.click();
+                      setGameState(res.state);
+                      return { message: res.message };
+                    }}
+                    onMissLoanPayment={(loanId) => {
+                      const res = missLoanPayment(gameState, loanId);
+                      soundEngine.alert();
+                      setGameState(res.state);
+                      return res.message;
+                    }}
+                    onPrecloseLoan={(loanId) => {
+                      const res = precloseLoan(gameState, loanId);
+                      if (res.error) return { error: res.error };
+                      soundEngine.allianceSeal();
+                      setGameState(res.state);
+                      return { message: res.message };
+                    }}
+                    onTransferToParty={(amountCr) => {
+                      const res = transferPersonalToParty(gameState, amountCr);
+                      if (res.error) return { error: res.error };
+                      soundEngine.click();
+                      setGameState(res.state);
+                      return { message: res.message };
+                    }}
+                    onBuyAsset={(asset) => {
+                      const res = buyPersonalAsset(gameState, asset);
+                      if (res.error) return { error: res.error };
+                      soundEngine.click();
+                      setGameState(res.state);
+                      return { message: res.message };
+                    }}
+                  />
+                )}
+
+                {activeStation === 'legislative' && (
+                  <LegislativePanel
+                    state={gameState}
+                    onIntroduceBill={(title, category, summary, threshold, whipIssued) => {
+                      const res = introduceLegislativeBill(gameState, title, category, summary, threshold, whipIssued);
+                      if (res.bill.passed) soundEngine.allianceSeal();
+                      else soundEngine.alert();
+                      setGameState(res.state);
+                      showToast(`Bill ${res.bill.passed ? 'PASSED' : 'DEFEATED'} (${res.bill.votesYes}-${res.bill.votesNo}).`);
+                      return res.bill;
+                    }}
+                    onAdvanceDelimitation={(proposalId, action) => {
+                      const res = advanceDelimitationProposal(gameState, proposalId, action);
+                      soundEngine.click();
+                      setGameState(res.state);
+                      showToast(res.message);
+                    }}
+                  />
+                )}
+
                 {activeStation === 'bmc' && (
                   <BmcCivicPanel
                     state={gameState}
                     onElectMayor={(mayorId, deputyId, rulingIds) => {
-                      const res = conductMunicipalMayorElection(
-                        gameState,
-                        mayorId,
-                        deputyId,
-                        rulingIds
-                      );
+                      const res = conductMunicipalMayorElection(gameState, mayorId, deputyId, rulingIds);
                       if (!res.elected) {
                         soundEngine.alert();
                         return res.message;
@@ -883,26 +1197,29 @@ export default function App() {
                               : d
                           ),
                           civicMetrics: {
+                            ...prev.municipalGov.civicMetrics,
                             roads: Math.min(98, prev.municipalGov.civicMetrics.roads + (budgetBoostCr > 0 ? 2 : 0)),
-                            waterSupply: Math.min(
-                              98,
-                              prev.municipalGov.civicMetrics.waterSupply + (budgetBoostCr > 0 ? 2 : 0)
-                            ),
-                            sanitation: Math.min(
-                              98,
-                              prev.municipalGov.civicMetrics.sanitation + (budgetBoostCr > 0 ? 2 : 0)
-                            ),
-                            transport: Math.min(
-                              98,
-                              prev.municipalGov.civicMetrics.transport + (budgetBoostCr > 0 ? 2 : 0)
-                            ),
-                            housing: Math.min(
-                              98,
-                              prev.municipalGov.civicMetrics.housing + (budgetBoostCr > 0 ? 2 : 0)
-                            ),
+                            waterSupply: Math.min(98, prev.municipalGov.civicMetrics.waterSupply + (budgetBoostCr > 0 ? 2 : 0)),
+                            drainage: Math.min(98, prev.municipalGov.civicMetrics.drainage + (budgetBoostCr > 0 ? 2 : 0)),
                           },
                         },
                       }));
+                    }}
+                    onExecuteCommissionerDirective={(area, budgetAllocCr) => {
+                      const res = executeCommissionerDirective(gameState, area, budgetAllocCr);
+                      soundEngine.click();
+                      setGameState(res.state);
+                      showToast(res.message);
+                    }}
+                  />
+                )}
+
+                {activeStation === 'economy' && (
+                  <EconomyPanel
+                    state={gameState}
+                    onAdvanceQuarter={() => {
+                      soundEngine.click();
+                      setGameState((prev) => advanceGovernanceQuarter(prev));
                     }}
                   />
                 )}
@@ -910,20 +1227,20 @@ export default function App() {
                 {activeStation === 'news' && (
                   <NewsScenariosPanel
                     state={gameState}
-                    onLoadScenario={(scId, diff, customDate) => handleStartScenario(scId, diff, customDate)}
+                    onLoadScenario={handleStartScenario}
                     onLoadSavedState={(loaded) => {
                       setGameState(loaded);
                       showToast('Loaded saved Maharashtra campaign.');
                     }}
-                    onUpdateSettings={(difficulty, electionDateLabel) =>
-                      setGameState((prev) => ({ ...prev, difficulty, electionDateLabel }))
+                    onUpdateSettings={(difficulty, electionDateLabel, graphicsQuality) =>
+                      setGameState((prev) => ({ ...prev, difficulty, electionDateLabel, graphicsQuality }))
                     }
                   />
                 )}
               </div>
             )}
 
-            {/* Unified Horizontal Command Dock */}
+            {/* Scrollable Responsive Command Dock (Desktop & Mobile) */}
             <div className="bg-[#0D1117]/95 border border-slate-700/90 rounded-xl p-1.5 shadow-2xl flex items-center gap-1 overflow-x-auto">
               {stations.map((st) => {
                 const Icon = st.icon;
@@ -934,14 +1251,14 @@ export default function App() {
                     onClick={() => {
                       soundEngine.click();
                       setActiveStation(active ? null : st.id);
-                      if (st.id === 'vidhan_bhavan') handleSwitchScene3D('assembly');
-                      else if (st.id === 'mantralaya') handleSwitchScene3D('mantralaya');
+                      if (st.id === 'vidhan_bhavan' || st.id === 'legislative') handleSwitchScene3D('assembly');
+                      else if (st.id === 'mantralaya' || st.id === 'economy') handleSwitchScene3D('mantralaya');
                       else if (st.id === 'bmc') handleSwitchScene3D('bmc');
                       else if (st.id === 'war_room' || st.id === 'campaign') {
-                        handleSwitchScene3D(gameState.electionMode === 'municipal' ? 'bmc' : 'map');
+                        handleSwitchScene3D(isLocalActive ? 'bmc' : 'map');
                       }
                     }}
-                    className={`flex-1 min-w-[82px] flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-w-[74px] flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-amber-500 text-slate-950 font-semibold'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -955,7 +1272,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Floating Expand Button when Dock is Collapsed */}
           {dockCollapsed && (
             <div className="fixed bottom-9 left-1/2 -translate-x-1/2 z-20">
               <button

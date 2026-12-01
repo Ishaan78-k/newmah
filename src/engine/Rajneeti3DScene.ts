@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MAHARASHTRA_DISTRICTS } from '../data/maharashtraMapData';
-import { Scene3DMode } from '../types/game';
+import { GraphicsQuality, Scene3DMode } from '../types/game';
 
 export interface DistrictVisualState {
   colorHex: string;
@@ -12,6 +12,7 @@ export interface DistrictVisualState {
 
 export interface SceneVisualPayload {
   sceneMode: Scene3DMode;
+  graphicsQuality: GraphicsQuality;
   isTitleScreen: boolean;
   selectedDistrictId: string | null;
   districtColors: Record<string, string>; // districtId -> hex
@@ -175,6 +176,7 @@ export class Rajneeti3DScene {
   // Current external state
   private payload: SceneVisualPayload = {
     sceneMode: 'map',
+    graphicsQuality: 'medium',
     isTitleScreen: true,
     selectedDistrictId: null,
     districtColors: {},
@@ -711,8 +713,24 @@ export class Rajneeti3DScene {
   public updateVisualState(nextPayload: SceneVisualPayload) {
     const modeChanged = this.payload.sceneMode !== nextPayload.sceneMode;
     const titleChanged = this.payload.isTitleScreen !== nextPayload.isTitleScreen;
+    const qualityChanged = this.payload.graphicsQuality !== nextPayload.graphicsQuality;
     const prevWardLen = this.payload.wardColors.length;
     this.payload = nextPayload;
+
+    if (qualityChanged) {
+      const q = nextPayload.graphicsQuality;
+      const dpr = this.isSoftwareGl
+        ? 1
+        : q === 'low'
+          ? 1
+          : q === 'medium'
+            ? Math.min(window.devicePixelRatio || 1, 1.5)
+            : Math.min(window.devicePixelRatio || 1, 2);
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
+      this.scene.fog = q === 'low' ? null : new THREE.FogExp2(0x090d14, q === 'high' ? 0.014 : 0.017);
+      this.onResize();
+    }
 
     if (modeChanged || titleChanged) {
       this.applySceneVisibility(nextPayload.sceneMode);

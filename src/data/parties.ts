@@ -24,10 +24,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'BJP',
     symbol: 'lotus',
     symbolLabel: 'Lotus Bloom',
+    logoDataUrl: null,
     primaryColor: '#FF6B00',
     secondaryColor: '#16A34A',
     leaderId: 'pol_fadnavis',
     ideology: 'Right-Wing Nationalist',
+    priorities: ['Expressways & Metro Grid', 'Industrial & IT Investment', 'Marathwada Water Linking'],
     headquarters: 'Vasant Smruti, Dadar, Mumbai',
     slogan: 'Vikasit Maharashtra, Pragatisheel Rajya',
     manifesto: [
@@ -39,7 +41,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 185,
     credibility: 74,
     organizationStrength: 86,
     divisionStrength: {
@@ -58,6 +59,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: 'pol_chitra_wagh',
       spokespersonIds: ['pol_fadnavis'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -66,10 +68,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'SHS',
     symbol: 'bow',
     symbolLabel: 'Bow & Arrow',
+    logoDataUrl: null,
     primaryColor: '#F59E0B',
     secondaryColor: '#EA580C',
     leaderId: 'pol_shinde',
     ideology: 'Regional Identity & Hindutva',
+    priorities: ['Urban Cluster Redevelopment', 'Direct Welfare Allowances', 'MMR Suburban Transit'],
     headquarters: 'Balasaheb Bhavan, Nariman Point, Mumbai',
     slogan: 'Sarvasamanya Manasache Sarkar',
     manifesto: [
@@ -81,7 +85,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 120,
     credibility: 66,
     organizationStrength: 72,
     divisionStrength: {
@@ -100,6 +103,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: ['pol_samant'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -108,10 +112,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'SS(UBT)',
     symbol: 'torch',
     symbolLabel: 'Flaming Torch',
+    logoDataUrl: null,
     primaryColor: '#E11D48',
     secondaryColor: '#FB923C',
     leaderId: 'pol_uddhav',
     ideology: 'Regional Identity & Hindutva',
+    priorities: ['Marathi Identity & Jobs', 'Transparent BMC Civic Care', 'Farmer Debt Relief'],
     headquarters: 'Sena Bhavan, Shivaji Park, Dadar, Mumbai',
     slogan: 'Maharashtra Dharma & Marathi Asmita',
     manifesto: [
@@ -123,7 +129,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 98,
     credibility: 70,
     organizationStrength: 74,
     divisionStrength: {
@@ -142,6 +147,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: 'pol_andhare',
       spokespersonIds: ['pol_raut', 'pol_andhare'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -150,10 +156,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'INC',
     symbol: 'hand',
     symbolLabel: 'Raised Palm',
+    logoDataUrl: null,
     primaryColor: '#0284C7',
     secondaryColor: '#38BDF8',
     leaderId: 'pol_patole',
     ideology: 'Centre-Left Secular',
+    priorities: ['Social Justice & Recruitment', 'Guaranteed Crop MSP', 'District Public Hospitals'],
     headquarters: 'Tilak Bhavan, Dadar, Mumbai',
     slogan: 'Nyay, Samata ani Samruddhi',
     manifesto: [
@@ -165,7 +173,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 115,
     credibility: 68,
     organizationStrength: 70,
     divisionStrength: {
@@ -184,6 +191,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: ['pol_thorat', 'pol_wadettiwar'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -192,10 +200,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'NCP',
     symbol: 'clock',
     symbolLabel: 'Heritage Clock',
+    logoDataUrl: null,
     primaryColor: '#0EA5E9',
     secondaryColor: '#1E3A8A',
     leaderId: 'pol_ajit',
     ideology: 'Centrist Agrarian',
+    priorities: ['Cooperative Sugar & Dairy', 'Fiscal Discipline', 'Solar Farm Feeders'],
     headquarters: 'Ballard Estate, Mumbai',
     slogan: 'Vikasache Gatisheel Rajkaran',
     manifesto: [
@@ -207,7 +217,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 105,
     credibility: 62,
     organizationStrength: 66,
     divisionStrength: {
@@ -226,6 +235,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: ['pol_bhujbal'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -234,10 +244,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'NCP(SP)',
     symbol: 'tutari',
     symbolLabel: 'Ceremonial Tutari',
+    logoDataUrl: null,
     primaryColor: '#10B981',
     secondaryColor: '#047857',
     leaderId: 'pol_sharad',
     ideology: 'Centrist Agrarian',
+    priorities: ['Rural Credit & Cooperatives', 'Horticulture Exports', 'Youth Startups'],
     headquarters: 'Yashwantrao Chavan Centre, Nariman Point, Mumbai',
     slogan: 'Phule-Shahu-Ambedkar Vicharancha Maharashtra',
     manifesto: [
@@ -249,7 +261,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 92,
     credibility: 73,
     organizationStrength: 68,
     divisionStrength: {
@@ -268,6 +279,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: 'pol_supriya',
       spokespersonIds: ['pol_jayant', 'pol_rohit_pawar'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -276,10 +288,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'MNS',
     symbol: 'engine',
     symbolLabel: 'Locomotive Engine',
+    logoDataUrl: null,
     primaryColor: '#3B82F6',
     secondaryColor: '#F97316',
     leaderId: 'pol_raj',
     ideology: 'Urban Civic Reform',
+    priorities: ['Local Domicile Jobs', 'Zero-Pothole Urban Roads', 'Golden Triangle Transit'],
     headquarters: 'Rajgad, Shivaji Park, Dadar, Mumbai',
     slogan: 'Navnirmanachya Vatevar Maharashtra',
     manifesto: [
@@ -291,7 +305,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 52,
     credibility: 58,
     organizationStrength: 54,
     divisionStrength: {
@@ -310,6 +323,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: ['pol_raj'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -318,10 +332,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'VBA',
     symbol: 'scale',
     symbolLabel: 'Scales of Justice',
+    logoDataUrl: null,
     primaryColor: '#8B5CF6',
     secondaryColor: '#1E293B',
     leaderId: 'pol_ambedkar',
     ideology: 'Social Justice & Bahujan',
+    priorities: ['Public Higher Education', 'Minimum Wage Enforcement', 'Balanced Vidarbha Irrigation'],
     headquarters: 'Dadar East, Mumbai',
     slogan: 'Satta Vanchitanchya Hati',
     manifesto: [
@@ -333,7 +349,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 36,
     credibility: 61,
     organizationStrength: 52,
     divisionStrength: {
@@ -352,6 +367,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: ['pol_ambedkar'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
   {
@@ -360,10 +376,12 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     shortName: 'IND',
     symbol: 'fort',
     symbolLabel: 'Sahyadri Fort',
+    logoDataUrl: null,
     primaryColor: '#64748B',
     secondaryColor: '#CBD5E1',
     leaderId: 'pol_ind_leader',
     ideology: 'Independent Coalition',
+    priorities: ['Constituency Autonomy', 'Local Irrigation & Roads', 'Cooperative Protection'],
     headquarters: 'District Civic Forums, Maharashtra',
     slogan: 'Local Voice, Local Mandate',
     manifesto: [
@@ -373,7 +391,6 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     ],
     isPlayerParty: false,
     isPreset: true,
-    fundsCr: 45,
     credibility: 50,
     organizationStrength: 42,
     divisionStrength: {
@@ -392,6 +409,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
       womenWingId: null,
       spokespersonIds: [],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   },
 ];
@@ -403,10 +421,12 @@ export function createCustomPartyTemplate(): PoliticalParty {
     shortName: 'MSP',
     symbol: 'fort',
     symbolLabel: 'Sahyadri Fort',
+    logoDataUrl: null,
     primaryColor: '#F97316',
     secondaryColor: '#0F172A',
     leaderId: 'pol_player',
     ideology: 'Urban Civic Reform',
+    priorities: ['Digital Mantralaya Reform', 'Agro-Industrial Corridors', 'Water & Health Security'],
     headquarters: 'Nariman Point, Mumbai',
     slogan: 'Nava Maharashtra, Saksham Shasan',
     manifesto: [
@@ -418,7 +438,6 @@ export function createCustomPartyTemplate(): PoliticalParty {
     ],
     isPlayerParty: true,
     isPreset: false,
-    fundsCr: 65,
     credibility: 55,
     organizationStrength: 48,
     divisionStrength: {
@@ -437,6 +456,7 @@ export function createCustomPartyTemplate(): PoliticalParty {
       womenWingId: null,
       spokespersonIds: ['pol_player'],
       districtPresidents: {},
+      constituencyIncharges: {},
     },
   };
 }

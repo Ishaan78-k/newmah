@@ -1,26 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { Building2, CheckCircle2, ShieldAlert, Vote } from 'lucide-react';
-import { computeSeatTally } from '../../simulation/gameEngine';
-import { GameState } from '../../types/game';
+import { Building2, CheckCircle2, ShieldAlert, Vote, UserCheck } from 'lucide-react';
+import { computeDatasetTally } from '../../simulation/electionEngine';
+import { ElectionMode, GameState } from '../../types/game';
 import { PartySymbol } from '../PartySymbol';
 
 interface BmcCivicPanelProps {
   state: GameState;
   onElectMayor: (mayorId: string, deputyMayorId: string, rulingPartyIds: string[]) => string | null;
   onUpdateCivicMetric: (deptId: string, partyId: string | null, budgetBoostCr: number) => void;
+  onExecuteCommissionerDirective: (
+    area: keyof GameState['municipalGov']['civicMetrics'],
+    budgetAllocCr: number
+  ) => void;
 }
 
 export const BmcCivicPanel: React.FC<BmcCivicPanelProps> = ({
   state,
   onElectMayor,
   onUpdateCivicMetric,
+  onExecuteCommissionerDirective,
 }) => {
-  const tally = useMemo(
-    () => computeSeatTally(state.municipalWards, state.parties, false),
-    [state.municipalWards, state.parties]
-  );
-  const declaredWards = state.municipalWards.filter((w) => w.status === 'declared').length;
-  const majority = state.municipalConfig.majorityMark;
+  const activeLocalMode: ElectionMode =
+    state.electionMode === 'municipal_corp' || state.electionMode === 'municipal_council'
+      ? state.electionMode
+      : 'bmc';
+  const dataset = state.elections[activeLocalMode];
+  const tally = useMemo(() => computeDatasetTally(dataset, state.parties, false), [dataset, state.parties]);
+  const declaredWards = dataset.constituencies.filter((w) => w.status === 'declared').length;
+  const majority = dataset.majorityMark;
 
   const [rulingIds, setRulingIds] = useState<string[]>(
     state.municipalGov.rulingCoalitionPartyIds.length > 0
@@ -36,6 +43,8 @@ export const BmcCivicPanel: React.FC<BmcCivicPanelProps> = ({
   const [deputyId, setDeputyId] = useState<string>(
     state.municipalGov.deputyMayorId || state.politicians[1]?.id || ''
   );
+  const [commissionerArea, setCommissionerArea] =
+    useState<keyof GameState['municipalGov']['civicMetrics']>('drainage');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const rulingVotes = rulingIds.reduce((sum, pid) => sum + (tally[pid] || 0), 0);
@@ -53,26 +62,26 @@ export const BmcCivicPanel: React.FC<BmcCivicPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
           <h2 className="text-base font-semibold text-slate-100">
-            {state.municipalConfig.name} · Corporator House &amp; Mayor Election
+            {dataset.label} · Corporator House, Mayor &amp; Commissioner
           </h2>
           <p className="text-xs text-slate-400">
-            Mayor is elected indirectly by the <span className="font-mono text-amber-400">{state.municipalConfig.totalWards}</span> elected corporators (Majority:{' '}
-            <span className="font-mono text-amber-400">{majority}</span> · Annual Budget ₹{state.municipalConfig.annualBudgetCr.toLocaleString()} Cr)
+            Mayor is elected indirectly by <span className="font-mono text-amber-400">{dataset.totalSeats}</span> elected corporators (Majority:{' '}
+            <span className="font-mono text-amber-400">{majority}</span> · Civic Budget ₹{state.municipalConfig.annualBudgetCr.toLocaleString()} Cr)
           </p>
         </div>
 
         <div className="text-xs font-mono tabular-nums px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200">
-          Wards Declared: {declaredWards} / {state.municipalConfig.totalWards}
+          Wards Declared: {declaredWards} / {dataset.totalSeats}
         </div>
       </div>
 
-      {declaredWards < state.municipalConfig.totalWards ? (
+      {declaredWards < dataset.totalSeats ? (
         <div className="p-4 bg-slate-900/80 border border-amber-500/40 rounded-lg text-xs text-amber-200">
-          Ward results are not yet finalized ({declaredWards}/{state.municipalConfig.totalWards} wards declared). Switch to Civic mode in War Room and run Counting Day first!
+          Ward results for {dataset.label} are not yet finalized ({declaredWards}/{dataset.totalSeats} declared). Switch to this civic mode in War Room and run Counting Day first!
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Indirect Mayor Election through Elected Corporators */}
+          {/* Elected Corporators -> Indirect Mayor Election */}
           <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-100 inline-flex items-center gap-2">
@@ -103,7 +112,7 @@ export const BmcCivicPanel: React.FC<BmcCivicPanelProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1 font-medium">
-                        <PartySymbol symbol={p.symbol} color={p.primaryColor} size={12} />
+                        <PartySymbol symbol={p.symbol} color={p.primaryColor} logoDataUrl={p.logoDataUrl} size={12} />
                         {p.shortName}
                       </span>
                       <span className="font-mono font-bold tabular-nums">{tally[p.id] || 0}</span>
@@ -172,37 +181,67 @@ export const BmcCivicPanel: React.FC<BmcCivicPanelProps> = ({
             </button>
           </div>
 
-          {/* Municipal Departments & Civic Infrastructure */}
+          {/* Municipal Commissioner Executive vs Standing Committee */}
           <div className="lg:col-span-6 bg-slate-900/75 border border-slate-800 rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-100 inline-flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-amber-400" />
-                <span>Civic Infrastructure &amp; Standing Committee</span>
+                <span>9 Civic Metrics &amp; IAS Commissioner Wing</span>
               </span>
             </div>
 
-            <div className="grid grid-cols-5 gap-2 text-center font-mono tabular-nums text-xs">
+            <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Municipal Commissioner: {state.municipalGov.municipalCommissionerName}</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">Executive Wing</span>
+              </div>
+              <div className="text-[11px] text-slate-300">{state.municipalGov.commissionerDirective}</div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={commissionerArea}
+                  onChange={(e) => setCommissionerArea(e.target.value as keyof GameState['municipalGov']['civicMetrics'])}
+                  className="flex-1 px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-100"
+                >
+                  {Object.keys(state.municipalGov.civicMetrics).map((k) => (
+                    <option key={k} value={k}>
+                      Directive Focus: {k}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => onExecuteCommissionerDirective(commissionerArea, 450)}
+                  className="px-3 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold rounded cursor-pointer"
+                >
+                  Issue ₹450 Cr Tender
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-xs">
               {Object.entries(state.municipalGov.civicMetrics).map(([k, val]) => (
-                <div key={k} className="bg-slate-950 border border-slate-800 rounded p-2">
+                <div key={k} className="bg-slate-950 border border-slate-800 rounded p-1.5">
                   <div className="text-[10px] font-sans text-slate-400 capitalize">{k}</div>
-                  <div className="text-sm font-bold text-amber-300 mt-0.5">{val}%</div>
+                  <div className="text-xs font-bold text-amber-300 mt-0.5">{val}%</div>
                 </div>
               ))}
             </div>
 
-            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
               {state.municipalGov.civicDepartments.map((dept) => (
                 <div
                   key={dept.id}
-                  className="bg-slate-950/80 border border-slate-800 rounded px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                  className="bg-slate-950/80 border border-slate-800 rounded px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-slate-100 truncate">{dept.name}</div>
-                    <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                      Budget ₹{dept.budgetCr.toLocaleString()} Cr · Rating {dept.rating}%
+                    <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                      ₹{dept.budgetCr.toLocaleString()} Cr · Rating {dept.rating}%
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       value={dept.partyId || ''}
                       onChange={(e) => onUpdateCivicMetric(dept.id, e.target.value || null, 0)}

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Briefcase, Calendar, ShieldAlert, TrendingUp, Gavel, CheckCircle2 } from 'lucide-react';
+import { Briefcase, Calendar, ShieldAlert, TrendingUp, Gavel, CheckCircle2, UserMinus } from 'lucide-react';
 import { GameState } from '../../types/game';
 import { PartySymbol } from '../PartySymbol';
 
 interface MantralayaPanelProps {
   state: GameState;
-  onAssignMinister: (ministryId: string, politicianId: string | null) => void;
+  onAssignMinister: (ministryId: string, politicianId: string | null) => { error?: string; warning?: string };
+  onDismissOrResignMinister: (ministryId: string, kind: 'resignation' | 'dismissal') => void;
   onAdjustMinistryBudget: (ministryId: string, budgetCr: number) => void;
   onToggleProjectStatus: (projectId: string) => void;
   onAdvanceQuarter: () => void;
@@ -15,6 +16,7 @@ interface MantralayaPanelProps {
 export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
   state,
   onAssignMinister,
+  onDismissOrResignMinister,
   onAdjustMinistryBudget,
   onToggleProjectStatus,
   onAdvanceQuarter,
@@ -22,24 +24,33 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'ministries' | 'projects' | 'assembly'>('ministries');
   const [motionNotice, setMotionNotice] = useState<string | null>(null);
+  const [cabinetNotice, setCabinetNotice] = useState<string | null>(null);
 
   const gov = state.stateGov;
   const cmPol = state.politicians.find((p) => p.id === gov.cmId);
+  const deputyNames = gov.deputyCmIds
+    .map((id) => state.politicians.find((p) => p.id === id)?.name)
+    .filter(Boolean)
+    .join(', ');
   const eligibleMinisters = state.politicians.filter((p) =>
     gov.coalitionPartyIds.length > 0 ? gov.coalitionPartyIds.includes(p.partyId) : true
   );
 
   return (
     <div className="space-y-4">
-      {/* Top Government Metrics Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
           <h2 className="text-base font-semibold text-slate-100">
             Mantralaya · State Administration &amp; 18 Ministries
           </h2>
           <p className="text-xs text-slate-400">
-            CM: <span className="text-amber-300 font-medium">{cmPol?.name || 'Unassigned'}</span> · Year{' '}
-            <span className="font-mono text-slate-200">{gov.year}/5</span> Q{gov.quarter} · Treasury:{' '}
+            CM: <span className="text-amber-300 font-medium">{cmPol?.name || 'Unassigned'}</span>
+            {deputyNames && (
+              <>
+                {' '}· DyCM: <span className="text-sky-300">{deputyNames}</span>
+              </>
+            )}{' '}
+            · Yr <span className="font-mono text-slate-200">{gov.year}/5</span> Q{gov.quarter} · State Treasury:{' '}
             <span className="font-mono text-emerald-400">₹{gov.stateTreasuryCr.toLocaleString()} Cr</span>
           </p>
         </div>
@@ -50,7 +61,7 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
               [
                 { id: 'ministries', label: '18 Ministries' },
                 { id: 'projects', label: 'Infra & Budget' },
-                { id: 'assembly', label: 'Assembly & Floor' },
+                { id: 'assembly', label: 'Floor Trust' },
               ] as const
             ).map((t) => (
               <button
@@ -76,7 +87,6 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
         </div>
       </div>
 
-      {/* State KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 font-mono tabular-nums">
         <div className="bg-slate-900/75 border border-slate-800 rounded-lg p-2.5">
           <div className="text-[11px] font-sans text-slate-400">Majority Support</div>
@@ -102,7 +112,12 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
         </div>
       </div>
 
-      {/* Sub-Tab 1: 18 Ministries Allocation & Reshuffle */}
+      {cabinetNotice && (
+        <div className="p-2.5 bg-amber-500/15 border border-amber-500/40 rounded-lg text-xs text-amber-200">
+          {cabinetNotice}
+        </div>
+      )}
+
       {subTab === 'ministries' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
           {gov.ministries.map((m) => {
@@ -118,12 +133,31 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
                     <Briefcase className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span className="text-xs font-semibold text-slate-100 truncate">{m.name}</span>
                   </div>
-                  {party && <PartySymbol symbol={party.symbol} color={party.primaryColor} size={14} />}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {party && <PartySymbol symbol={party.symbol} color={party.primaryColor} logoDataUrl={party.logoDataUrl} size={14} />}
+                    {m.ministerId && (
+                      <button
+                        onClick={() => {
+                          onDismissOrResignMinister(m.id, 'dismissal');
+                          setCabinetNotice(`Dismissed minister from ${m.name}.`);
+                        }}
+                        className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                        title="Dismiss / Resign Minister"
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <select
                   value={m.ministerId || ''}
-                  onChange={(e) => onAssignMinister(m.id, e.target.value || null)}
+                  onChange={(e) => {
+                    const res = onAssignMinister(m.id, e.target.value || null);
+                    if (res.error) setCabinetNotice(res.error);
+                    else if (res.warning) setCabinetNotice(`Quota Notice: ${res.warning}`);
+                    else setCabinetNotice(null);
+                  }}
                   className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded text-xs text-slate-100"
                 >
                   <option value="">-- CM Holds Portfolio --</option>
@@ -161,7 +195,6 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
         </div>
       )}
 
-      {/* Sub-Tab 2: Infrastructure & State Development Projects */}
       {subTab === 'projects' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
           {gov.projects.map((proj) => (
@@ -195,10 +228,7 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
                 </button>
               </div>
               <div className="w-full h-2 bg-slate-950 rounded overflow-hidden">
-                <div
-                  className="h-full bg-amber-500 transition-all"
-                  style={{ width: `${proj.progress}%` }}
-                />
+                <div className="h-full bg-amber-500 transition-all" style={{ width: `${proj.progress}%` }} />
               </div>
               <div className="flex justify-between text-[11px] font-mono text-slate-400 tabular-nums">
                 <span>Completion: {proj.progress}%</span>
@@ -209,18 +239,15 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
         </div>
       )}
 
-      {/* Sub-Tab 3: Legislative Sessions, Opposition & No-Confidence Motion */}
       {subTab === 'assembly' && (
         <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                 <Gavel className="w-4 h-4 text-amber-400" />
-                <span>Vidhan Bhavan Floor &amp; Anti-Defection Watch</span>
+                <span>Vidhan Bhavan Floor Trust &amp; No-Confidence Watch</span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Last Session: {gov.lastSessionOutcome}
-              </p>
+              <p className="text-xs text-slate-400 mt-0.5">Last Session: {gov.lastSessionOutcome}</p>
             </div>
             <button
               onClick={() => {
@@ -230,7 +257,7 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 text-xs font-semibold rounded-lg cursor-pointer"
             >
               <ShieldAlert className="w-4 h-4" />
-              <span>Test Floor / No-Confidence Motion</span>
+              <span>Test 288-MLA No-Confidence Floor Vote</span>
             </button>
           </div>
 
@@ -245,16 +272,16 @@ export const MantralayaPanel: React.FC<MantralayaPanelProps> = ({
             <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
               <div className="font-semibold text-slate-200 mb-1 inline-flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
-                <span>Opposition Pressure ({gov.oppositionStrength}%)</span>
+                <span>Opposition Strength ({gov.oppositionStrength}%)</span>
               </div>
               <p className="text-slate-400">
-                {gov.oppositionSeats} Opposition MLAs monitor budget deficits, agrarian MSP, and project delays during Budget &amp; Monsoon sessions.
+                {gov.oppositionSeats} Opposition MLAs track ministry budgets, inflation, and 10th Schedule tribunal cases.
               </p>
             </div>
             <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
-              <div className="font-semibold text-slate-200 mb-1">10th Schedule Anti-Defection Rule</div>
+              <div className="font-semibold text-slate-200 mb-1">Coalition Quota Compliance</div>
               <p className="text-slate-400">
-                Individual MLA defections trigger disqualification unless a two-thirds legislative merger threshold is met under constitutional rules.
+                Deputy CMs &amp; Cabinet berths are validated against active coalition agreements. Open Legislative tab for full 288-MLA bill votes.
               </p>
             </div>
           </div>
